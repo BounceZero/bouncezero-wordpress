@@ -4,7 +4,7 @@ Tags: email verification, email validation, woocommerce, contact form 7, spam pr
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -55,6 +55,10 @@ The plugin fails open whenever the API returns `unknown` or a network timeout oc
 Yes. Every BounceZero account includes `100` free verification credits per month, and non expiring pay as you go credit packs start at `$6`.
 
 == Changelog ==
+
+= 1.0.1 =
+* Added per visitor IP burst rate limit protection to prevent automated bot credit exhaustion while failing open safely for real customers.
+* Excluded transient `unknown` verdicts from 24 hour caching so temporary mail server deferrals can verify cleanly on retry.
 
 = 1.0.0 =
 * Initial public release supporting WordPress Registration, Comments, WooCommerce, Contact Form 7, WPForms, and Elementor Pro Forms.

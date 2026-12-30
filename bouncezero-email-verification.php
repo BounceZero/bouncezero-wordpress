@@ -3,7 +3,7 @@
  * Plugin Name:       BounceZero Email Verification
  * Plugin URI:        https://bouncezero.io
  * Description:       Real time SMTP, disposable, catch all, and MX email verification for WordPress registration, WooCommerce checkout, Contact Form 7, WPForms, and Elementor Forms. Unknown verdicts cost 0 credits.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            BOUNCEZERO LTD
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BZEV_VERSION', '1.0.0' );
+define( 'BZEV_VERSION', '1.0.1' );
 define( 'BZEV_API_URL', 'https://api.bouncezero.io/api/v1/verify' );
 
 /**
@@ -110,6 +110,20 @@ function bzev_check_email( $email ) {
 	}
 
 	if ( ! is_array( $data ) ) {
+		// Per visitor IP burst throttle (15 uncached lookups per 10 minutes, fail open) to prevent bot wallet drain.
+		$visitor_ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) ) : '';
+		if ( '' !== $visitor_ip ) {
+			$rl_key   = 'bzev_rl_' . md5( $visitor_ip );
+			$rl_count = (int) get_transient( $rl_key );
+			if ( $rl_count >= 15 ) {
+				return array(
+					'allowed' => true,
+					'reason'  => 'ip_rate_limit_fail_open',
+				);
+			}
+			set_transient( $rl_key, $rl_count + 1, 10 * MINUTE_IN_SECONDS );
+		}
+
 		$response = wp_remote_post(
 			BZEV_API_URL,
 			array(
@@ -147,8 +161,11 @@ function bzev_check_email( $email ) {
 			);
 		}
 
-		$data = $decoded;
-		if ( $ttl_hours > 0 ) {
+		$data          = $decoded;
+		$cand_top      = isset( $data['classification'] ) ? strtolower( (string) $data['classification'] ) : 'unknown';
+		$cand_internal = isset( $data['metadata']['internal_classification'] ) ? strtolower( (string) $data['metadata']['internal_classification'] ) : $cand_top;
+		// Only cache definitive verdicts for the configured TTL; never cache transient unknown deferrals for 24h.
+		if ( $ttl_hours > 0 && 'unknown' !== $cand_top && 'unknown' !== $cand_internal ) {
 			set_transient( $cache_key, $data, $ttl_hours * HOUR_IN_SECONDS );
 		}
 	}
